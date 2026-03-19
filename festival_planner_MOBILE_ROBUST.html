@@ -1,0 +1,411 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Festival Planner</title>
+<style>
+:root {
+  --bg:#f5f1e8; --panel:#fffdf8; --line:#d8cfbf; --text:#2f2a24; --muted:#6f675d;
+  --accent:#6d8b74; --time-w:72px; --day-min-w:220px; --slot-h:24px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:linear-gradient(180deg,#f6f2e9 0%,#efe6d8 100%);color:var(--text)}
+.wrap{max-width:1800px;margin:0 auto;padding:18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 28px rgba(0,0,0,.08);margin-bottom:14px}
+.top{padding:16px}
+h1{margin:0 0 6px 0;font-size:1.8rem}
+.subtitle{color:var(--muted);margin-bottom:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,select,input,textarea{font:inherit;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--text)}
+button{cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.small{font-size:.88rem;color:var(--muted)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{padding:8px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;display:flex;align-items:center;gap:6px}
+.boardwrap{overflow:auto}
+.board{min-width:calc(var(--time-w) + 5 * var(--day-min-w));padding-bottom:12px}
+.header{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:var(--time-w) repeat(5,minmax(var(--day-min-w),1fr));background:#f2ebdf;border-bottom:1px solid var(--line)}
+.hcell{padding:12px 10px;border-right:1px solid var(--line);font-weight:700}
+.timehead{background:#ece3d4}
+.body{display:grid;grid-template-columns:var(--time-w) repeat(5,minmax(var(--day-min-w),1fr))}
+.timecol{position:sticky;left:0;z-index:10;background:#f7f1e6;border-right:1px solid var(--line)}
+.timecell{height:var(--slot-h);padding:2px 8px;border-bottom:1px solid #eee3d1;font-size:.78rem;color:var(--muted)}
+.daycol{position:relative;height:816px;border-right:1px solid var(--line);background:
+  repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--slot-h) - 1px), #f0e8db calc(var(--slot-h) - 1px), #f0e8db var(--slot-h));}
+.event{position:absolute;border:1px solid rgba(0,0,0,.08);border-radius:12px;background:#fff;padding:7px 8px;overflow:auto;box-shadow:0 6px 14px rgba(0,0,0,.08);cursor:pointer}
+.event:hover{box-shadow:0 10px 20px rgba(0,0,0,.12)}
+.event-title{font-weight:700;font-size:.84rem;line-height:1.15;margin-bottom:4px}
+.event-meta{font-size:.72rem;color:#514a42;line-height:1.2}
+.tag{display:inline-block;margin-top:5px;padding:2px 8px;border-radius:999px;background:#f4efe6;border:1px solid #e4dac8;font-size:.72rem}
+.editor{position:fixed;right:18px;bottom:18px;width:min(380px,calc(100vw - 36px));background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 42px rgba(0,0,0,.16);padding:14px;display:none;z-index:100}
+.editor.open{display:block}
+.editor label{display:block;font-size:.78rem;color:var(--muted);margin:8px 0 4px}
+.editor .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.note{margin-top:8px;font-size:.8rem;color:var(--muted)}
+@media print {
+  body{background:#fff} .wrap{max-width:none;padding:0} .top,.editor{display:none!important} .panel{box-shadow:none;border:none;border-radius:0}
+  .header{position:static} .timecol{position:static}
+}
+
+/* MOBILE ROBUST VERSION */
+.board{
+  min-width:900px;
+}
+
+.boardwrap{
+  overflow-x:auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Improve touch scrolling */
+body{
+  touch-action: pan-x pan-y;
+}
+
+/* Bigger touch targets */
+.event{
+  padding:10px;
+}
+
+/* Mobile readability */
+@media (max-width: 768px){
+  :root{
+    --day-min-w:180px;
+    --slot-h:30px;
+  }
+
+  h1{
+    font-size:1.2rem;
+  }
+
+  .event-title{
+    font-size:0.95rem;
+  }
+
+  .event-meta{
+    font-size:0.8rem;
+  }
+
+  .tag span{
+    font-size:0.8rem;
+  }
+}
+
+/* VIEW ONLY (safe) */
+[contenteditable="true"]{
+  pointer-events:none;
+}
+
+button, input, select, textarea{
+  display:none !important;
+}
+
+.editor{
+  display:none !important;
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="panel top">
+    <h1 contenteditable="true" id="title">Festival Planner</h1>
+    <div contenteditable="true" class="subtitle" id="subtitle">Imported schedule. Edit titles, times, tags and notes. Overlapping activities appear side by side.</div>
+    <div class="row">
+      <button id="addBlockBtn">Add Block</button>
+      <label class="small">Space colors</label>
+      <div id="spaceColors" class="row"></div>
+      <button class="primary" id="saveBtn">Save</button>
+      <button id="printBtn">Print / PDF</button>
+      <label class="small">Filter by space</label>
+      <select id="spaceFilter"><option value="__all__">All spaces</option></select>
+    </div>
+    <div class="chips" id="spacesList"></div>
+    <div class="note">Suggested spaces above are editable text only. Each activity keeps its own editable space tag.</div>
+  </section>
+
+  <section class="panel boardwrap">
+    <div class="board" id="board"></div>
+  </section>
+</div>
+
+<aside class="editor" id="editor">
+  <label>Title</label><input id="edTitle">
+  <label>Day</label><select id="edDay"></select>
+  <label>Start</label><select id="edStart"></select>
+  <label>End</label><select id="edEnd"></select>
+  <label>Type</label><input id="edType">
+  <label>Space tag</label><input id="edSpace">
+  <label>Notes</label><textarea id="edNotes" rows="3"></textarea>
+  <div class="actions">
+    <button class="primary" id="applyBtn">Apply</button>
+    <button id="duplicateBtn">Duplicate</button>
+    <button id="deleteBtn">Delete</button>
+    <button id="closeBtn">Close</button>
+  </div>
+</aside>
+
+<script>
+const DAY_NAMES = ["8 July","9 July","10 July","11 July","12 July"];
+const DEFAULT_SPACES = ['Rainbow Space / Children', 'Guardians of the Earth / Youth', 'Ananda Space / Spiritual Education', 'Inner Child Space', 'The Circle Space / Manual Workshops', 'Across the Margin Space / Music', 'Beloved Elder Space / Elders', 'DOM / We Are All One'];
+let state = {
+  spaces: JSON.parse(JSON.stringify(DEFAULT_SPACES)),
+  spaceColors: {},
+  events: [{'id': 1, 'title': 'Arrival & Setup', 'day': 0, 'start': 840, 'end': 960, 'type': 'Arrival', 'space': 'Entrance', 'notes': ''}, {'id': 2, 'title': 'Opening Ceremony', 'day': 0, 'start': 990, 'end': 1080, 'type': 'Ceremony', 'space': 'River', 'notes': ''}, {'id': 3, 'title': 'Dinner', 'day': 0, 'start': 1140, 'end': 1260, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 4, 'title': 'Community Event', 'day': 0, 'start': 1260, 'end': 1320, 'type': 'Event', 'space': 'Main Stage', 'notes': ''}, {'id': 5, 'title': 'Opening Concert – Gustavito', 'day': 0, 'start': 1320, 'end': 1380, 'type': 'Concert', 'space': 'Main Stage', 'notes': ''}, {'id': 6, 'title': 'Sweet Dreams', 'day': 0, 'start': 1350, 'end': 1440, 'type': 'Rest', 'space': 'Camping', 'notes': ''}, {'id': 7, 'title': 'Meditation & Mantra', 'day': 1, 'start': 420, 'end': 510, 'type': 'Spiritual Practice', 'space': 'Temple', 'notes': ''}, {'id': 8, 'title': 'Breakfast', 'day': 1, 'start': 510, 'end': 600, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 9, 'title': 'Craft Workshop', 'day': 1, 'start': 600, 'end': 690, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 10, 'title': 'Workshop', 'day': 1, 'start': 690, 'end': 780, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 11, 'title': 'Lunch', 'day': 1, 'start': 750, 'end': 840, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 12, 'title': 'Kirtan Jam', 'day': 1, 'start': 870, 'end': 900, 'type': 'Spiritual Music', 'space': 'Temple', 'notes': ''}, {'id': 13, 'title': 'Workshop', 'day': 1, 'start': 900, 'end': 990, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 14, 'title': 'Activity', 'day': 1, 'start': 900, 'end': 990, 'type': 'Activity', 'space': 'Open Space', 'notes': ''}, {'id': 15, 'title': 'Afternoon Concert', 'day': 1, 'start': 990, 'end': 1080, 'type': 'Concert', 'space': 'Main Stage', 'notes': ''}, {'id': 16, 'title': 'Dinner', 'day': 1, 'start': 1140, 'end': 1260, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 17, 'title': 'Event', 'day': 1, 'start': 1260, 'end': 1320, 'type': 'Event', 'space': 'Main Stage', 'notes': ''}, {'id': 18, 'title': 'Concert', 'day': 1, 'start': 1320, 'end': 1380, 'type': 'Concert', 'space': 'Main Stage', 'notes': ''}, {'id': 19, 'title': 'Sweet Dreams', 'day': 1, 'start': 1350, 'end': 1440, 'type': 'Rest', 'space': 'Camping', 'notes': ''}, {'id': 20, 'title': 'Meditation & Mantra', 'day': 2, 'start': 420, 'end': 510, 'type': 'Spiritual Practice', 'space': 'Temple', 'notes': ''}, {'id': 21, 'title': 'Breakfast', 'day': 2, 'start': 510, 'end': 600, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 22, 'title': 'Craft Workshop', 'day': 2, 'start': 600, 'end': 690, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 23, 'title': 'Workshop', 'day': 2, 'start': 690, 'end': 780, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 24, 'title': 'Lunch', 'day': 2, 'start': 750, 'end': 840, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 25, 'title': 'Kirtan Jam', 'day': 2, 'start': 870, 'end': 900, 'type': 'Spiritual Music', 'space': 'Temple', 'notes': ''}, {'id': 26, 'title': 'Workshop', 'day': 2, 'start': 900, 'end': 990, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 27, 'title': 'Activity', 'day': 2, 'start': 900, 'end': 990, 'type': 'Activity', 'space': 'Open Space', 'notes': ''}, {'id': 28, 'title': 'Afternoon Concert', 'day': 2, 'start': 990, 'end': 1080, 'type': 'Concert', 'space': 'Main Stage', 'notes': ''}, {'id': 29, 'title': 'Dinner', 'day': 2, 'start': 1140, 'end': 1260, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 30, 'title': 'Event', 'day': 2, 'start': 1260, 'end': 1320, 'type': 'Event', 'space': 'Main Stage', 'notes': ''}, {'id': 31, 'title': 'Concert', 'day': 2, 'start': 1320, 'end': 1380, 'type': 'Concert', 'space': 'Main Stage', 'notes': ''}, {'id': 32, 'title': 'Sweet Dreams', 'day': 2, 'start': 1350, 'end': 1440, 'type': 'Rest', 'space': 'Camping', 'notes': ''}, {'id': 33, 'title': 'Meditation & Mantra', 'day': 3, 'start': 420, 'end': 510, 'type': 'Spiritual Practice', 'space': 'Temple', 'notes': ''}, {'id': 34, 'title': 'Breakfast', 'day': 3, 'start': 510, 'end': 600, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 35, 'title': 'Craft Workshop', 'day': 3, 'start': 600, 'end': 690, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 36, 'title': 'Workshop', 'day': 3, 'start': 690, 'end': 780, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 37, 'title': 'Lunch', 'day': 3, 'start': 750, 'end': 840, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 38, 'title': 'Kirtan Jam', 'day': 3, 'start': 870, 'end': 900, 'type': 'Spiritual Music', 'space': 'Temple', 'notes': ''}, {'id': 39, 'title': 'Workshop', 'day': 3, 'start': 900, 'end': 990, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 40, 'title': 'Activity', 'day': 3, 'start': 900, 'end': 990, 'type': 'Activity', 'space': 'Open Space', 'notes': ''}, {'id': 41, 'title': 'Afternoon Concert', 'day': 3, 'start': 990, 'end': 1080, 'type': 'Concert', 'space': 'Main Stage', 'notes': ''}, {'id': 42, 'title': 'Dinner', 'day': 3, 'start': 1140, 'end': 1260, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 43, 'title': 'Concert', 'day': 3, 'start': 1260, 'end': 1350, 'type': 'Concert', 'space': 'Main Stage', 'notes': ''}, {'id': 44, 'title': 'DJ Set', 'day': 3, 'start': 1350, 'end': 1440, 'type': 'Music', 'space': 'Main Stage', 'notes': ''}, {'id': 45, 'title': 'Meditation & Mantra', 'day': 4, 'start': 420, 'end': 510, 'type': 'Spiritual Practice', 'space': 'Temple', 'notes': ''}, {'id': 46, 'title': 'Breakfast', 'day': 4, 'start': 510, 'end': 600, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 47, 'title': 'Craft Workshop', 'day': 4, 'start': 600, 'end': 690, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 48, 'title': 'Workshop', 'day': 4, 'start': 690, 'end': 780, 'type': 'Workshop', 'space': 'Workshop Space', 'notes': ''}, {'id': 49, 'title': 'Lunch', 'day': 4, 'start': 750, 'end': 840, 'type': 'Meal', 'space': 'Food Area', 'notes': ''}, {'id': 50, 'title': 'Closing Ceremony', 'day': 4, 'start': 900, 'end': 990, 'type': 'Ceremony', 'space': 'Main Stage', 'notes': ''}, {'id': 51, 'title': 'People Departure', 'day': 4, 'start': 990, 'end': 1110, 'type': 'Logistics', 'space': 'Festival Grounds', 'notes': ''}]
+};
+const STORAGE_KEY = "festival-planner-final-v1";
+const startMin = 7*60, endMin = 24*60, step = 30;
+const totalSlots = (endMin - startMin)/step;
+let selectedId = null;
+
+// --- Space colors ---
+function allSpaceNames(){
+  const fromLegend = state.spaces || [];
+  const fromEvents = [...new Set((state.events || []).map(e => (e.space || '').trim()).filter(Boolean))];
+  return [...new Set([...fromLegend, ...fromEvents])];
+}
+function colorForSpace(space){
+  if(!space) return '#999999';
+  if(space.toLowerCase() === 'food area') return '#bdbdbd';
+  return (state.spaceColors && state.spaceColors[space]) || '#999999';
+}
+function initColors(){
+  if(!state.spaceColors) state.spaceColors = {};
+  const palette = ['#ff4fa3','#39b54a','#7a3cff','#ff8a00','#00b8d9','#c58cff','#ffd60a','#e63946','#2a9d8f','#457b9d','#f4a261','#8d99ae'];
+  let i = 0;
+  allSpaceNames().forEach(s => {
+    if(!state.spaceColors[s]){
+      state.spaceColors[s] = (s.toLowerCase() === 'food area') ? '#bdbdbd' : palette[i++ % palette.length];
+    }
+  });
+}
+function renderColorPickers(){
+  const wrap = document.getElementById('spaceColors');
+  if(!wrap) return;
+  const names = allSpaceNames();
+  wrap.innerHTML = names.map(s=>`
+    <div style="display:flex;align-items:center;gap:6px;margin-right:8px">
+      <input type="color" value="${colorForSpace(s)}" data-s="${s}" title="${s}">
+      <span style="font-size:12px">${s}</span>
+    </div>
+  `).join('');
+  wrap.querySelectorAll('input[type=color]').forEach(inp=>{
+    inp.addEventListener('input', e=>{
+      const s = e.target.dataset.s;
+      state.spaceColors[s] = e.target.value;
+      save();
+      render();
+    });
+  });
+}
+
+function load(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    if(parsed.spaces && parsed.events) state = {...state, ...parsed};
+  } catch(e) {}
+}
+function save(msg="Saved.") {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+function minsToLabel(mins){
+  if(mins===1440) return "00:00";
+  const h=Math.floor(mins/60), m=mins%60;
+  return String(h).padStart(2,'0')+":"+String(m).padStart(2,'0');
+}
+function labelToMins(v){
+  const [h,m]=v.split(":").map(Number);
+  return (h===0?24:h)*60+m;
+}
+function escapeHtml(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+function overlap(a,b){ return a.start < b.end && b.start < a.end; }
+
+function hexToRgba(hex, alpha){
+  if(!hex || typeof hex !== 'string') return `rgba(153,153,153,${alpha})`;
+  let clean = hex.replace('#','');
+  if(clean.length === 3){
+    clean = clean.split('').map(c => c+c).join('');
+  }
+  const r = parseInt(clean.substring(0,2),16) || 153;
+  const g = parseInt(clean.substring(2,4),16) || 153;
+  const b = parseInt(clean.substring(4,6),16) || 153;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function computeLayout(dayEvents){
+  const sorted=[...dayEvents].sort((a,b)=>a.start-b.start || a.end-b.end);
+  let groups=[], current=[];
+  let currentMax=-Infinity;
+  for(const ev of sorted){
+    if(!current.length || ev.start < currentMax) {
+      current.push(ev); currentMax = Math.max(currentMax, ev.end);
+    } else {
+      groups.push(current); current=[ev]; currentMax=ev.end;
+    }
+  }
+  if(current.length) groups.push(current);
+  const out = new Map();
+  for(const group of groups){
+    let lanes=[]; // end minute per lane
+    for(const ev of group){
+      let lane = lanes.findIndex(end => end <= ev.start);
+      if(lane === -1) { lane = lanes.length; lanes.push(ev.end); }
+      else lanes[lane] = ev.end;
+      out.set(ev.id, {lane, laneCount:0});
+    }
+    const count = lanes.length;
+    for(const ev of group) out.get(ev.id).laneCount = count;
+  }
+  return out;
+}
+
+function rebuildFilter(){
+  const sel = document.getElementById('spaceFilter');
+  const prev = sel.value;
+  const uniq = [...new Set(state.events.map(e=>e.space).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="__all__">All spaces</option>' + uniq.map(s=>`<option>${escapeHtml(s)}</option>`).join('');
+  if(uniq.includes(prev)) sel.value = prev; else sel.value="__all__";
+}
+
+function renderSpaces(){
+  document.getElementById('spacesList').innerHTML = state.spaces.map((s,i)=>`<div class="chip" contenteditable="true" data-space-index="${i}"><span style="width:10px;height:10px;border-radius:50%;background:${colorForSpace(s)};display:inline-block"></span><span>${escapeHtml(s)}</span></div>`).join('');
+}
+
+function render(){
+  initColors();
+  rebuildFilter();
+  renderSpaces();
+  renderColorPickers();
+  const filter = document.getElementById('spaceFilter').value;
+  const board = document.getElementById('board');
+  let header = `<div class="header"><div class="hcell timehead">Time</div>${DAY_NAMES.map(d=>`<div class="hcell">${d}</div>`).join('')}</div>`;
+  let body = `<div class="body"><div class="timecol">${Array.from({length: totalSlots}, (_,i)=> {
+      const min = startMin + i*step;
+      return `<div class="timecell">${i%2===0 ? minsToLabel(min) : ''}</div>`;
+  }).join('')}</div>`;
+  for(let day=0; day<5; day++) {
+    const evs = state.events.filter(e=>e.day===day && (filter==="__all__" || e.space===filter));
+    const layout = computeLayout(evs);
+    let col = `<div class="daycol" data-day="${day}">`;
+    for(const ev of evs){
+      const top = ((ev.start - startMin)/step) * 24 + 2;
+      const height = Math.max(18, ((ev.end - ev.start)/step) * 24 - 4);
+      const info = layout.get(ev.id) || {lane:0,laneCount:1};
+      const laneW = info.laneCount > 0 ? (100 / info.laneCount) : 100;
+      const left = info.lane * laneW;
+      col += `<div class="event" data-id="${ev.id}" style="top:${top}px;height:${height}px;left:calc(${left}% + 4px);width:calc(${laneW}% - 8px);background:${hexToRgba(colorForSpace(ev.space),0.2)};border-left:6px solid ${colorForSpace(ev.space)};">
+        <div class="event-title" contenteditable="true" data-field="title" data-id="${ev.id}">${escapeHtml(ev.title)}</div>
+        <div class="event-meta">${minsToLabel(ev.start)}–${minsToLabel(ev.end)} · ${escapeHtml(ev.type)}</div>
+        <div class="tag" style="display:flex;align-items:center;gap:6px" contenteditable="true" data-field="space" data-id="${ev.id}"><span style="width:10px;height:10px;border-radius:50%;background:${colorForSpace(ev.space)};display:inline-block"></span><span style="color:${colorForSpace(ev.space)}">${escapeHtml(ev.space)}</span></div>
+      </div>`;
+    }
+    col += `</div>`;
+    body += col;
+  }
+  body += `</div>`;
+  board.innerHTML = header + body;
+
+  document.querySelectorAll('.event').forEach(el => {
+    el.addEventListener('click', ()=>openEditor(Number(el.dataset.id)));
+  });
+  document.querySelectorAll('[data-field]').forEach(el => {
+    el.addEventListener('blur', (e)=>{
+      const id = Number(e.target.dataset.id);
+      const field = e.target.dataset.field;
+      const ev = state.events.find(x=>x.id===id);
+      if(ev) { ev[field] = e.target.innerText.trim(); initColors(); save(); render(); }
+    });
+  });
+  document.querySelectorAll('[data-space-index]').forEach(el => {
+    el.addEventListener('blur', (e)=> {
+      state.spaces[Number(e.target.dataset.spaceIndex)] = e.target.innerText.trim();
+      initColors(); save(); render();
+    });
+  });
+}
+
+function openEditor(id){
+  selectedId=id;
+  const ev = state.events.find(x=>x.id===id);
+  if(!ev) return;
+  document.getElementById('editor').classList.add('open');
+  document.getElementById('edTitle').value = ev.title;
+  document.getElementById('edDay').value = ev.day;
+  document.getElementById('edStart').value = minsToLabel(ev.start);
+  document.getElementById('edEnd').value = minsToLabel(ev.end);
+  document.getElementById('edType').value = ev.type;
+  document.getElementById('edSpace').value = ev.space;
+  document.getElementById('edNotes').value = ev.notes || "";
+}
+
+function fillTimeSelects(){
+  const opts = [];
+  for(let m=startMin; m<=endMin; m+=step) opts.push(`<option>${minsToLabel(m)}</option>`);
+  document.getElementById('edStart').innerHTML = opts.join('');
+  document.getElementById('edEnd').innerHTML = opts.join('');
+  document.getElementById('edDay').innerHTML = DAY_NAMES.map((d,i)=>`<option value="${i}">${d}</option>`).join('');
+}
+
+document.getElementById('saveBtn').addEventListener('click', ()=>save());
+document.getElementById('printBtn').addEventListener('click', ()=>window.print());
+document.getElementById('spaceFilter').addEventListener('change', render);
+document.getElementById('closeBtn').addEventListener('click', ()=>document.getElementById('editor').classList.remove('open'));
+document.getElementById('applyBtn').addEventListener('click', ()=>{
+  const ev = state.events.find(x=>x.id===selectedId);
+  if(!ev) return;
+  ev.title = document.getElementById('edTitle').value.trim() || ev.title;
+  ev.day = Number(document.getElementById('edDay').value);
+  ev.start = labelToMins(document.getElementById('edStart').value);
+  ev.end = labelToMins(document.getElementById('edEnd').value);
+  if(ev.end <= ev.start) ev.end = Math.min(endMin, ev.start + 30);
+  ev.type = document.getElementById('edType').value.trim();
+  ev.space = document.getElementById('edSpace').value.trim();
+  ev.notes = document.getElementById('edNotes').value;
+  initColors(); save(); render(); openEditor(ev.id);
+});
+document.getElementById('duplicateBtn').addEventListener('click', ()=>{
+  const ev = state.events.find(x=>x.id===selectedId); if(!ev) return;
+  const id = Math.max(0,...state.events.map(e=>e.id))+1;
+  state.events.push({...JSON.parse(JSON.stringify(ev)), id});
+  initColors(); save(); render(); openEditor(id);
+});
+document.getElementById('deleteBtn').addEventListener('click', ()=>{
+  state.events = state.events.filter(e=>e.id!==selectedId);
+  initColors(); save(); render(); document.getElementById('editor').classList.remove('open');
+});
+
+load();
+initColors();
+
+// --- Add block ---
+document.getElementById('addBlockBtn').addEventListener('click', ()=>{
+  const id = Math.max(0,...state.events.map(e=>e.id))+1;
+  state.events.push({id, title:'New Activity', day:0, start:480, end:540, type:'', space:'', notes:''});
+  initColors(); save(); render(); openEditor(id);
+});
+
+// Double click to add at position
+document.addEventListener('dblclick', (e)=>{
+  const col = e.target.closest('.daycol');
+  if(!col) return;
+  const day = Number(col.dataset.day);
+  const rect = col.getBoundingClientRect();
+  const y = e.clientY - rect.top;
+  const slot = Math.floor(y/24);
+  const start = startMin + slot*step;
+  const id = Math.max(0,...state.events.map(e=>e.id))+1;
+  state.events.push({id, title:'New Activity', day, start, end:start+30, type:'', space:'', notes:''});
+  initColors(); save(); render(); openEditor(id);
+});
+
+fillTimeSelects();
+render();
+</script>
+</body>
+</html>
